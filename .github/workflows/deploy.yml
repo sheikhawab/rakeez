@@ -1,0 +1,56 @@
+name: 🚀 Deploying Rakeez Web
+
+on:
+  push:
+    branches:
+      - master # or main if your default branch is main
+
+jobs:
+  deploy:
+    name: Build and Deploy (Static Export)
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1️⃣ Checkout the latest code
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      # 2️⃣ Setup correct Node.js version
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # 3️⃣ Install dependencies and build Next.js static export
+      - name: Install and build Next.js app
+        run: |
+          npm ci
+          npm run build
+          # npm run export
+
+      # 4️⃣ Upload 'out' folder to EC2
+      - name: Upload static export to EC2
+        uses: appleboy/scp-action@v0.1.6
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_KEY }}
+          source: "out/"
+          target: "/home/ubuntu/rakeez-web"
+
+      # 5️⃣ SSH into EC2 and deploy exported site to Nginx
+      - name: Deploy static site and restart Nginx
+        uses: appleboy/ssh-action@v0.1.6
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_KEY }}
+          script: |
+            echo "🔹 Deploying new build to Nginx..."
+            sudo mkdir -p /var/www/html
+            sudo rm -rf /var/www/html/*
+            sudo cp -r /home/ubuntu/rakeez-web/out/* /var/www/html/
+            sudo chown -R www-data:www-data /var/www/html
+            sudo chmod -R 755 /var/www/html
+            sudo systemctl restart nginx
+            echo "✅ Deployment complete!"
